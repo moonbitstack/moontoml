@@ -10,6 +10,7 @@
 /// suites. The answer is `{ "ok": true, "text": <json> }` or `{ "ok": false,
 /// "text": <message> }`; the command line driver prints the first to standard
 /// output and the second to standard error, which is how a refusal is reported.
+#export_name("decode_document")
 pub fn decode_document(src : Bytes, edition : Int32) -> String {
   let flavor = @moontoml.Flavor::new(edition=of_number(edition))
   let got = Ok(@moontoml.decode_bytes(src[:], flavor~)) catch {
@@ -37,6 +38,7 @@ fn of_number(n : Int32) -> @moontoml.Edition {
 ///
 /// `src` is `toml-test`'s JSON for the tree; the answer is `{ "ok": true, "text":
 /// <toml> }`.
+#export_name("encode_document")
 pub fn encode_document(src : Bytes) -> String {
   let text = @utf8.decode(src, ignore_bom=false) catch {
     _ => return envelope(false, "the input is not UTF-8")

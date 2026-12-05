@@ -17,6 +17,7 @@ let editions_read : Array[(String, @moontoml.Edition)] = [
 ///
 /// The verdicts are the library's own — each row is a real read at that edition,
 /// not a table of what the editions are supposed to allow.
+#export_name("editions")
 pub fn editions(src : String) -> String {
   let rows = Json::array(
     editions_read.map(fn(row) {

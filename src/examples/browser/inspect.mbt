@@ -9,6 +9,7 @@
 /// document written back by `dumps`, ordered by key when `sort` is true. On a
 /// refusal it is `{ "ok": false, "line": n, "column": m, "message": "…" }`, with
 /// the position taken from the fault so the page can mark the line.
+#export_name("inspect")
 pub fn inspect(src : String, sort : Bool) -> String {
   try {
     let tree = @moontoml.loads(src[:])

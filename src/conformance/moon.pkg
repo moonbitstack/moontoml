@@ -14,10 +14,7 @@ import {
 } for "wbtest"
 
 options(
-  link: {
-    "js": {
-      "exports": [ "decode_document", "encode_document" ],
-      "format": "esm",
-    },
-  },
+  link: { "js": { "format": "esm" } },
 )
+
+pkgtype(kind: "foreign_library")

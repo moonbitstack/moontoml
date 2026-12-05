@@ -5,10 +5,7 @@ import {
 }
 
 options(
-  link: {
-    "js": {
-      "exports": [ "inspect", "editions", "kept", "fault", "fault_bytes" ],
-      "format": "esm",
-    },
-  },
+  link: { "js": { "format": "esm" } },
 )
+
+pkgtype(kind: "foreign_library")

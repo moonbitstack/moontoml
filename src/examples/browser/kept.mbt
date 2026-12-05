@@ -14,6 +14,7 @@
 /// The answer is `{ "ok": true, "paths": [{ "path": [...], "line": n }],
 /// "before": "<toml>", "after": "<toml>", "moved": true }`. `moved` is nothing
 /// when the path named nothing, so the page can say the document was left alone.
+#export_name("kept")
 pub fn kept(src : String, path : String, value : String) -> String {
   let doc = @moontoml.decode_doc(src[:]) catch {
     fault => return spelled(refused_answer(fault.to_string(), fault.at()))
