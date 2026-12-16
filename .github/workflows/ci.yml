@@ -129,3 +129,26 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/moontoml-interop"
           "$RUNNER_TEMP/moontoml-interop/bin/python" -m pip install --quiet tomli-w==1.2.0
           "$RUNNER_TEMP/moontoml-interop/bin/python" scripts/interop_python.py
+
+  conformance:
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: install moon
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+      - name: python interop
+        run: |
+          moon update
+          moon build --target js --release src/conformance
+          python3 -m venv "$RUNNER_TEMP/moontoml-conformance"
+          "$RUNNER_TEMP/moontoml-conformance/bin/python" -m pip install --quiet tomli-w==1.2.0
+          "$RUNNER_TEMP/moontoml-conformance/bin/python" scripts/interop_python.py
