@@ -1,6 +1,6 @@
 name = "moonbitstack/moontoml"
 
-version = "0.2.3"
+version = "0.2.4"
 
 readme = "README.md"
 
@@ -52,7 +52,7 @@ description = "TOML for MoonBit, at the edition the file was written in, with a 
 
 import {
   "moonbitstack/moondate@0.2.3",
-  "moonbitstack/moonjson@0.5.3",
+  "moonbitstack/moonjson@0.5.4",
 }
 
 source = "src"
