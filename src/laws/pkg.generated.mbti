@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitstack/moontoml/laws"
+
+// Values
+pub fn clamp_table_depth(Int32) -> Int32
+
+pub fn remaining_doc_bytes(Int32, Int32) -> Int32
+
+pub fn valid_month_num(Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

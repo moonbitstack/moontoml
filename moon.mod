@@ -1,6 +1,6 @@
 name = "moonbitstack/moontoml"
 
-version = "0.2.5"
+version = "0.3.0"
 
 readme = "README.md"
 
@@ -45,7 +45,9 @@ keywords = [
   "edit",
   "document",
   "comment",
-  "moonbit",
+  "toml-rs",
+  "tomllib",
+  "taplo",
 ]
 
 description = "TOML for MoonBit, at the edition the file was written in, with a reading that keeps the document as it was."
