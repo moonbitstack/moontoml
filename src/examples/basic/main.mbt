@@ -49,7 +49,11 @@ fn main raise {
   //    read, change one value in place, and write it back.
   let page = @moontoml.decode_doc(src[:])
   let moved = page.set(["beds"], @moontoml.Value::integer(6)) is Some(true)
-  println("the document kept, one value moved: \{moved}")
+  let inserted = page.upsert(["sun"], @moontoml.Value::boolean(true))
+  let removed = page.remove(["soil", "ph"])
+  println(
+    "the document kept, moved=\{moved}, inserted=\{inserted}, removed=\{removed}",
+  )
   println("written from the document:")
   println(page.render())
 }

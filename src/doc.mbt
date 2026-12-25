@@ -15,8 +15,8 @@
 /// config, a manifest — where the diff should be the one line that changed.
 #derive(Debug)
 pub(all) struct Doc {
-  // The document as its bytes were read.
-  src : String
+  // The document as its bytes were read (updated when `upsert`/`remove` edits lines).
+  mut src : String
   // The items, in the order the document holds them.
   mut items : Array[Item]
   // The tree the items point into.
@@ -113,6 +113,176 @@ pub fn Doc::set(self : Doc, path : Array[String], value : Value) -> Bool? {
   let item = self.items[index]
   self.items[index] = { ..item, changed: true, }
   Some(moved)
+}
+
+///|
+/// Format a single `key = value` line using the module's canonical serializer.
+fn format_pair_line(name : String, value : Value) -> String {
+  let sb = StringBuilder()
+  write_key(sb, name)
+  sb.write_string(" = ")
+  write_value(sb, value)
+  sb.write_char('\n')
+  sb.to_string()
+}
+
+///|
+/// Compute the inclusive line span `[line_start, line_end)` around `[start, end)`
+/// so deleting a pair removes its entire line cleanly.
+fn line_span(src : String, start : Int32, end : Int32) -> (Int32, Int32) {
+  let n = src.length()
+  let mut ls = start
+  while ls > 0 && src[ls - 1].to_int() != 0x0A {
+    ls = ls - 1
+  }
+  let mut le = end
+  while le < n && src[le].to_int() != 0x0A {
+    le = le + 1
+  }
+  if le < n && src[le].to_int() == 0x0A {
+    le = le + 1
+  }
+  (ls, le)
+}
+
+///|
+/// Update an existing key in place (like `set`), or insert a new key under an
+/// existing table header (or top level when `path.length() == 1`) while keeping
+/// all surrounding comments, blank lines, and key ordering intact.
+///
+/// Returns `true` if the document changed, `false` if the target parent table
+/// does not exist or the value was already equal.
+pub fn Doc::upsert(self : Doc, path : Array[String], value : Value) -> Bool {
+  if path.is_empty() {
+    return false
+  }
+  match self.set(path, value) {
+    Some(moved) => return moved
+    None => ()
+  }
+  // Locate the parent table in `self.root`
+  let parent_path : Array[String] = []
+  for i = 0; i < path.length() - 1; i = i + 1 {
+    parent_path.push(path[i])
+  }
+  let mut here = self.root
+  for seg in parent_path {
+    match here {
+      Table(fields) =>
+        match fields.get(seg) {
+          Some(next) => here = next
+          None => return false
+        }
+      _ => return false
+    }
+  }
+  guard here is Table(fields) else { return false }
+  let leaf = path[path.length() - 1]
+  // Find insertion offset in rendered text: after the last item belonging to
+  // `parent_path` (or before the first `[table]` header for root keys).
+  let current_text = self.render()
+  let mut insert_at = current_text.length()
+  if parent_path.is_empty() {
+    // Insert right after the last top-level pair, or before the first header
+    let mut found_root_end = -1
+    for item in self.items {
+      if item.kind is Pair && item.path.length() == 1 {
+        let (_, le) = line_span(current_text, item.start, item.end)
+        found_root_end = le
+      } else if item.kind is Header && found_root_end < 0 {
+        let (ls, _) = line_span(current_text, item.start, item.end)
+        found_root_end = ls
+        break
+      }
+    }
+    if found_root_end >= 0 {
+      insert_at = found_root_end
+    }
+  } else {
+    let pkey = path_key(parent_path)
+    let mut in_section = false
+    let mut section_end = -1
+    for item in self.items {
+      if item.kind is Header {
+        if path_key(item.path) == pkey {
+          in_section = true
+          let (_, le) = line_span(current_text, item.start, item.end)
+          section_end = le
+        } else if in_section {
+          break
+        }
+      } else if in_section {
+        let (_, le) = line_span(current_text, item.start, item.end)
+        section_end = le
+      }
+    }
+    if section_end < 0 {
+      return false
+    }
+    insert_at = section_end
+  }
+  let prefix = current_text[0:insert_at].to_owned()
+  let suffix = current_text[insert_at:].to_owned()
+  let needs_nl = prefix.length() > 0 &&
+    prefix[prefix.length() - 1].to_int() != 0x0A
+  let line = format_pair_line(leaf, value)
+  let next_src = if needs_nl {
+    prefix + "\n" + line + suffix
+  } else {
+    prefix + line + suffix
+  }
+  let reparsed = Doc::decode(next_src[:]) catch { _ => return false }
+  fields[leaf] = value
+  self.src = next_src
+  self.items = reparsed.items
+  true
+}
+
+///|
+/// Remove an existing key-value line named by `path` in place while preserving
+/// all surrounding comments, blank lines, and key ordering.
+///
+/// Returns `true` when the key existed and was deleted, `false` otherwise.
+pub fn Doc::remove(self : Doc, path : Array[String]) -> Bool {
+  if path.is_empty() {
+    return false
+  }
+  let current_text = self.render()
+  let current = Doc::decode(current_text[:]) catch { _ => return false }
+  let key = path_key(path)
+  let mut idx = -1
+  for i = 0; i < current.items.length(); i = i + 1 {
+    let item = current.items[i]
+    if item.kind is Pair && path_key(item.path) == key {
+      idx = i
+      break
+    }
+  }
+  if idx < 0 {
+    return false
+  }
+  let mut here = self.root
+  for i = 0; i < path.length() - 1; i = i + 1 {
+    match here {
+      Table(fields) =>
+        match fields.get(path[i]) {
+          Some(next) => here = next
+          None => return false
+        }
+      _ => return false
+    }
+  }
+  guard here is Table(fields) else { return false }
+  let leaf = path[path.length() - 1]
+  guard fields.contains(leaf) else { return false }
+  let item = current.items[idx]
+  let (ls, le) = line_span(current_text, item.start, item.end)
+  let next_src = current_text[0:ls].to_owned() + current_text[le:].to_owned()
+  let reparsed = Doc::decode(next_src[:]) catch { _ => return false }
+  fields.remove(leaf)
+  self.src = next_src
+  self.items = reparsed.items
+  true
 }
 
 ///|

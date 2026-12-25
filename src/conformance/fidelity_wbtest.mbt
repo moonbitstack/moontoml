@@ -112,3 +112,39 @@ test "a changed value is written as the kind it is" {
   // A string with a line break is written in the form a person would write.
   assert_eq(doc.render(), "s = '''\na\nb'''\n")
 }
+
+///|
+test "Doc::upsert and Doc::remove edit keys in place while preserving comments" {
+  let src =
+    #|# garden config
+    #|name = "garden"  # keep this comment
+    #|beds = 4
+    #|
+    #|[soil]
+    #|kind = "loam"
+    #|ph = 6.5
+    #|
+  let doc = @moontoml.Doc::decode(src[:])
+  assert_eq(doc.upsert(["beds"], @moontoml.Value::integer(6)), true)
+  assert_eq(doc.upsert(["sun"], @moontoml.Value::boolean(true)), true)
+  assert_eq(
+    doc.upsert(["soil", "drainage"], @moontoml.Value::string("good")),
+    true,
+  )
+  assert_eq(doc.remove(["soil", "ph"]), true)
+  assert_eq(doc.remove(["soil", "missing"]), false)
+  let out = doc.render()
+  assert_eq(out.contains("# garden config"), true)
+  assert_eq(out.contains("# keep this comment"), true)
+  assert_eq(out.contains("beds = 6"), true)
+  assert_eq(out.contains("sun = true"), true)
+  assert_eq(out.contains("drainage = \"good\""), true)
+  assert_eq(out.contains("ph = 6.5"), false)
+  let reparsed = @moontoml.Doc::decode(out[:])
+  assert_eq(reparsed.get(["sun"]), Some(@moontoml.Value::boolean(true)))
+  assert_eq(
+    reparsed.get(["soil", "drainage"]),
+    Some(@moontoml.Value::string("good")),
+  )
+  assert_eq(reparsed.get(["soil", "ph"]), None)
+}

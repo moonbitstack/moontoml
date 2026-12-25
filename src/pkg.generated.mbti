@@ -68,15 +68,17 @@ pub impl Show for At
 
 #derive(@debug.Debug)
 pub(all) struct Doc {
-  src : String
+  mut src : String
   mut items : Array[Item]
   root : Value
 }
 pub fn Doc::decode(StringView, flavor? : Flavor) -> Self raise Refused
 pub fn Doc::get(Self, Array[String]) -> Value?
+pub fn Doc::remove(Self, Array[String]) -> Bool
 pub fn Doc::render(Self) -> String
 pub fn Doc::set(Self, Array[String], Value) -> Bool?
 pub fn Doc::to_repr(Self) -> @debug.Repr
+pub fn Doc::upsert(Self, Array[String], Value) -> Bool
 pub fn Doc::value(Self) -> Value
 
 #derive(Eq, @debug.Debug)
