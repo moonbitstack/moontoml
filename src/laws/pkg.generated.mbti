@@ -4,7 +4,13 @@ package "moonbitstack/moontoml/laws"
 // Values
 pub fn clamp_table_depth(Int32) -> Int32
 
+pub fn days_in_month(Int32, Int32) -> Int32
+
 pub fn remaining_doc_bytes(Int32, Int32) -> Int32
+
+pub fn render_splice_len(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn valid_item_span(Int32, Int32, Int32, Int32, Int32) -> Bool
 
 pub fn valid_month_num(Int32) -> Bool
 

@@ -5,16 +5,25 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitstack/moondate",
+  "moonbitstack/moonknob",
 }
 
 // Values
 pub fn decode(StringView, flavor? : Flavor) -> Value raise Refused
 
+pub fn[T : @json.FromJson] decode_as(StringView, flavor? : Flavor) -> T raise
+
 pub fn decode_bytes(BytesView, flavor? : Flavor, bom? : Bool) -> Value raise Refused
 
 pub fn decode_doc(StringView, flavor? : Flavor) -> Doc raise Refused
 
+pub fn decode_spanned(StringView, flavor? : Flavor) -> SpannedDoc raise Refused
+
+pub let default_style : FormatStyle
+
 pub let depth : Int32
+
+pub fn diff_values(Value, Value) -> Array[TomlChange]
 
 pub fn dump(@json.Json, sort? : Bool) -> Bytes
 
@@ -24,9 +33,19 @@ pub fn encode(Value, sort? : Bool) -> String
 
 pub fn encode_bytes(Value, sort? : Bool) -> Bytes
 
+pub fn[T : @json.ToJson] encode_of(T, sort? : Bool) -> String
+
+pub fn format_doc(StringView, style? : FormatStyle, flavor? : Flavor) -> String raise Refused
+
+pub fn lint(SpannedDoc, ArrayView[&LintRule]) -> Array[Diagnostic]
+
 pub fn load(BytesView, flavor? : Flavor, bom? : Bool) -> @json.Json raise Refused
 
 pub fn loads(StringView, flavor? : Flavor) -> @json.Json raise Refused
+
+pub let max_bytes : Int32
+
+pub let max_keys : Int32
 
 pub let strict : Flavor
 
@@ -43,6 +62,9 @@ pub(all) suberror Refused {
   Trailing(At)
   TooDeep(At)
   BadUtf8(At)
+  Exceeded(At, String)
+  Missing(At, String)
+  TypeError(At, String)
 }
 pub fn Refused::at(Self) -> At
 pub fn Refused::equal(Self, Self) -> Bool
@@ -67,16 +89,77 @@ pub fn At::to_string(Self) -> String
 pub impl Show for At
 
 #derive(@debug.Debug)
+pub(all) struct Cursor {
+  value : Value?
+  path : Array[String]
+}
+#alias("_[_]")
+pub fn Cursor::at(Self, String) -> Self
+pub fn Cursor::at_index(Self, Int32) -> Self
+pub fn Cursor::exists(Self) -> Bool
+pub fn Cursor::get(Self, String) -> Value?
+pub fn Cursor::get_arr_or(Self, String, Array[Value]) -> Array[Value]
+pub fn Cursor::get_bool_or(Self, String, Bool) -> Bool
+pub fn Cursor::get_float_or(Self, String, Double) -> Double
+pub fn Cursor::get_int_or(Self, String, Int64) -> Int64
+pub fn Cursor::get_moment_or(Self, String, @moondate.Moment) -> @moondate.Moment
+pub fn Cursor::get_str_or(Self, String, String) -> String
+pub fn Cursor::get_table_or(Self, String, Map[String, Value]) -> Map[String, Value]
+pub fn Cursor::path_string(Self) -> String
+pub fn Cursor::req_arr(Self, String) -> Array[Value] raise Refused
+pub fn Cursor::req_bool(Self, String) -> Bool raise Refused
+pub fn Cursor::req_float(Self, String) -> Double raise Refused
+pub fn Cursor::req_int(Self, String) -> Int64 raise Refused
+pub fn Cursor::req_moment(Self, String) -> @moondate.Moment raise Refused
+pub fn Cursor::req_str(Self, String) -> String raise Refused
+pub fn Cursor::req_table(Self, String) -> Map[String, Value] raise Refused
+pub fn Cursor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Decor {
+  prefix : String
+  suffix : String
+}
+pub fn Decor::equal(Self, Self) -> Bool
+pub fn Decor::new(prefix? : String, suffix? : String) -> Self
+pub fn Decor::not_equal(Self, Self) -> Bool
+pub fn Decor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Diagnostic {
+  rule : String
+  severity : Severity
+  span : Span
+  message : String
+}
+pub fn Diagnostic::equal(Self, Self) -> Bool
+pub fn Diagnostic::not_equal(Self, Self) -> Bool
+pub fn Diagnostic::output(Self, &Logger) -> Unit
+pub fn Diagnostic::to_repr(Self) -> @debug.Repr
+pub fn Diagnostic::to_string(Self) -> String
+pub impl Show for Diagnostic
+
+#derive(@debug.Debug)
 pub(all) struct Doc {
   mut src : String
   mut items : Array[Item]
   root : Value
 }
+pub fn Doc::apply_changes(Self, ArrayView[TomlChange]) -> Int32
+#alias("_[_]")
+pub fn Doc::at(Self, Array[String]) -> Value?
+pub fn Doc::cursor(Self) -> Cursor
 pub fn Doc::decode(StringView, flavor? : Flavor) -> Self raise Refused
+pub fn Doc::decor(Self, Array[String]) -> Decor?
+pub fn Doc::ensure_table(Self, Array[String]) -> Bool
 pub fn Doc::get(Self, Array[String]) -> Value?
+pub fn Doc::push_table_array(Self, Array[String], Map[String, Value]) -> Bool
 pub fn Doc::remove(Self, Array[String]) -> Bool
+pub fn Doc::remove_inline_key(Self, Array[String], String) -> Bool
 pub fn Doc::render(Self) -> String
 pub fn Doc::set(Self, Array[String], Value) -> Bool?
+pub fn Doc::set_decor(Self, Array[String], Decor) -> Bool
+pub fn Doc::set_inline_key(Self, Array[String], String, Value) -> Bool
 pub fn Doc::to_repr(Self) -> @debug.Repr
 pub fn Doc::upsert(Self, Array[String], Value) -> Bool
 pub fn Doc::value(Self) -> Value
@@ -96,20 +179,41 @@ pub fn Edition::to_repr(Self) -> @debug.Repr
 pub(all) struct Flavor {
   depth : Int32
   edition : Edition
+  max_bytes : Int32
+  max_keys : Int32
 }
 pub fn Flavor::equal(Self, Self) -> Bool
-pub fn Flavor::new(depth? : Int32, edition? : Edition) -> Self
+pub fn Flavor::new(depth? : Int32, edition? : Edition, max_bytes? : Int32, max_keys? : Int32) -> Self
 pub fn Flavor::not_equal(Self, Self) -> Bool
+#callsite(autofill(loc))
+pub fn Flavor::resolve(preset? : Self, config? : Self, depth? : Int32, edition? : Edition, max_bytes? : Int32, max_keys? : Int32, loc~ : SourceLoc) -> (Self, @moonknob.Provenance)
 pub fn Flavor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormatStyle {
+  align_entries : Bool
+  array_auto_expand : Bool
+  array_expand_limit : Int32
+  trailing_comma : Bool
+  indent_tables : Bool
+  reorder_keys : Bool
+  allowed_blank_lines : Int32
+}
+pub fn FormatStyle::equal(Self, Self) -> Bool
+pub fn FormatStyle::new(align_entries? : Bool, array_auto_expand? : Bool, array_expand_limit? : Int32, trailing_comma? : Bool, indent_tables? : Bool, reorder_keys? : Bool, allowed_blank_lines? : Int32) -> Self
+pub fn FormatStyle::not_equal(Self, Self) -> Bool
+#callsite(autofill(loc))
+pub fn FormatStyle::resolve(preset? : Self, config? : Self, align_entries? : Bool, array_auto_expand? : Bool, array_expand_limit? : Int32, trailing_comma? : Bool, indent_tables? : Bool, reorder_keys? : Bool, allowed_blank_lines? : Int32, loc~ : SourceLoc) -> (Self, @moonknob.Provenance)
+pub fn FormatStyle::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 pub(all) struct Item {
   kind : ItemKind
   path : Array[String]
-  start : Int32
-  vstart : Int32
-  vend : Int32
-  end : Int32
+  mut start : Int32
+  mut vstart : Int32
+  mut vend : Int32
+  mut end : Int32
   mut changed : Bool
 }
 pub fn Item::to_repr(Self) -> @debug.Repr
@@ -133,6 +237,58 @@ pub fn Real::not_equal(Self, Self) -> Bool
 pub fn Real::to_repr(Self) -> @debug.Repr
 pub impl Eq for Real
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Info
+  Warning
+  Error
+}
+pub fn Severity::equal(Self, Self) -> Bool
+pub fn Severity::not_equal(Self, Self) -> Bool
+pub fn Severity::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Span {
+  start : At
+  end : At
+}
+pub fn Span::equal(Self, Self) -> Bool
+pub fn Span::not_equal(Self, Self) -> Bool
+pub fn Span::output(Self, &Logger) -> Unit
+pub fn Span::to_repr(Self) -> @debug.Repr
+pub fn Span::to_string(Self) -> String
+pub impl Show for Span
+
+#derive(@debug.Debug)
+pub(all) struct SpannedDoc {
+  src : String
+  root : Value
+  items : Array[SpannedItem]
+}
+pub fn SpannedDoc::key_span_of(Self, Array[String]) -> Span?
+pub fn SpannedDoc::span_of(Self, Array[String]) -> Span?
+pub fn SpannedDoc::to_repr(Self) -> @debug.Repr
+pub fn SpannedDoc::value(Self) -> Value
+
+#derive(@debug.Debug)
+pub(all) struct SpannedItem {
+  kind : ItemKind
+  path : Array[String]
+  key_span : Span
+  value_span : Span
+}
+pub fn SpannedItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TomlChange {
+  Set(Array[String], Value)
+  Remove(Array[String])
+  EnsureTable(Array[String])
+}
+pub fn TomlChange::equal(Self, Self) -> Bool
+pub fn TomlChange::not_equal(Self, Self) -> Bool
+pub fn TomlChange::to_repr(Self) -> @debug.Repr
+
 #derive(@debug.Debug)
 pub(all) enum Value {
   String(String)
@@ -145,7 +301,9 @@ pub(all) enum Value {
 }
 pub fn Value::array(Array[Self]) -> Self
 pub fn Value::boolean(Bool) -> Self
+pub fn Value::cursor(Self) -> Cursor
 pub fn Value::equal(Self, Self) -> Bool
+pub fn Value::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Value::integer(Int64) -> Self
 pub fn Value::not_equal(Self, Self) -> Bool
 pub fn Value::string(String) -> Self
@@ -153,8 +311,12 @@ pub fn Value::table(Map[String, Self]) -> Self
 pub fn Value::to_json(Self) -> @json.Json
 pub fn Value::to_repr(Self) -> @debug.Repr
 pub impl Eq for Value
+pub impl @json.FromJson for Value
 pub impl @json.ToJson for Value
 
 // Type aliases
 
 // Traits
+pub(open) trait LintRule {
+  fn check_doc(Self, SpannedDoc) -> Array[Diagnostic]
+}

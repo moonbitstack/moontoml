@@ -1,3 +1,11 @@
 predicate valid_table_depth(depth : Int) {
   depth >= 0 && depth <= 256
 }
+
+predicate ordered_item_span(start : Int, vstart : Int, vend : Int, stop : Int, len : Int) {
+  start >= 0 && start <= vstart && vstart <= vend && vend <= stop && stop <= len
+}
+
+predicate is_leap_year(year : Int) {
+  (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}

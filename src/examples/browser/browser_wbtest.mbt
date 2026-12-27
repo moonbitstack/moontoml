@@ -4,7 +4,7 @@
 ///|
 /// The answer a page reads, as a tree.
 fn fields(text : String) -> Map[String, Json] raise {
-  match @moonjson.loads(text[:], @moonjson.strict) {
+  match @moonjson.loads(text[:], flavor=@moonjson.strict) {
     Json::Object(fields) => fields
     _ => fail("an answer is an object")
   }

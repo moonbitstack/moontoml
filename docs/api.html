@@ -47,13 +47,23 @@
 <div class="grp"><b>moonbitstack/moontoml</b>
 <a href="#moontoml-refused">Refused</a>
 <a href="#moontoml-at">At</a>
+<a href="#moontoml-cursor">Cursor</a>
+<a href="#moontoml-decor">Decor</a>
+<a href="#moontoml-diagnostic">Diagnostic</a>
 <a href="#moontoml-doc">Doc</a>
 <a href="#moontoml-edition">Edition</a>
 <a href="#moontoml-flavor">Flavor</a>
+<a href="#moontoml-formatstyle">FormatStyle</a>
 <a href="#moontoml-item">Item</a>
 <a href="#moontoml-itemkind">ItemKind</a>
 <a href="#moontoml-real">Real</a>
+<a href="#moontoml-severity">Severity</a>
+<a href="#moontoml-span">Span</a>
+<a href="#moontoml-spanneddoc">SpannedDoc</a>
+<a href="#moontoml-spanneditem">SpannedItem</a>
+<a href="#moontoml-tomlchange">TomlChange</a>
 <a href="#moontoml-value">Value</a>
+<a href="#moontoml-lintrule">LintRule</a>
 <a href="#moontoml-functions">Functions</a>
 <a href="#moontoml-values">Values</a>
 </div>
@@ -88,8 +98,11 @@
   Trailing(At)
   TooDeep(At)
   BadUtf8(At)
+  Exceeded(At, String)
+  Missing(At, String)
+  TypeError(At, String)
 }</code></pre>
-<div class="member" id="moontoml-refused-at"><pre class="sig"><code>pub fn Refused::at(Self) -&gt; At</code></pre><p>Where the refusal happened.</p><p>Every variant carries a position, so a caller reporting a line does not have to match all ten of them to get at it.</p></div>
+<div class="member" id="moontoml-refused-at"><pre class="sig"><code>pub fn Refused::at(Self) -&gt; At</code></pre><p>Where the refusal happened.</p><p>Every variant carries a position, so a caller reporting a line does not have to match all of them to get at it.</p></div>
 </article>
 <article id="moontoml-at"><h3><span class="kind">struct</span> At</h3>
 <p>Where in the source something is: the offset in code units, and the line and column a person counts from one.</p>
@@ -99,19 +112,71 @@
   column : Int32
 }</code></pre>
 </article>
+<article id="moontoml-cursor"><h3><span class="kind">struct</span> Cursor</h3>
+<p>A path-tracking cursor over a <code>Value</code> tree for typed lookups and precise error messages carrying the full dotted path (<code>a.b.c</code>).</p>
+<pre class="sig"><code>pub(all) struct Cursor {
+  value : Value?
+  path : Array[String]
+}</code></pre>
+<div class="member" id="moontoml-cursor-at"><pre class="sig"><code>pub fn Cursor::at(Self, String) -&gt; Self</code></pre><p>Navigate into a child table field by <code>key</code>.</p></div>
+<div class="member" id="moontoml-cursor-at_index"><pre class="sig"><code>pub fn Cursor::at_index(Self, Int32) -&gt; Self</code></pre><p>Navigate into an array element by zero-based <code>index</code>.</p></div>
+<div class="member" id="moontoml-cursor-exists"><pre class="sig"><code>pub fn Cursor::exists(Self) -&gt; Bool</code></pre><p>Whether the cursor currently points to a present value.</p></div>
+<div class="member" id="moontoml-cursor-get"><pre class="sig"><code>pub fn Cursor::get(Self, String) -&gt; Value?</code></pre><p>Look up a direct child value by <code>key</code>.</p></div>
+<div class="member" id="moontoml-cursor-get_arr_or"><pre class="sig"><code>pub fn Cursor::get_arr_or(Self, String, Array[Value]) -&gt; Array[Value]</code></pre></div>
+<div class="member" id="moontoml-cursor-get_bool_or"><pre class="sig"><code>pub fn Cursor::get_bool_or(Self, String, Bool) -&gt; Bool</code></pre></div>
+<div class="member" id="moontoml-cursor-get_float_or"><pre class="sig"><code>pub fn Cursor::get_float_or(Self, String, Double) -&gt; Double</code></pre></div>
+<div class="member" id="moontoml-cursor-get_int_or"><pre class="sig"><code>pub fn Cursor::get_int_or(Self, String, Int64) -&gt; Int64</code></pre></div>
+<div class="member" id="moontoml-cursor-get_moment_or"><pre class="sig"><code>pub fn Cursor::get_moment_or(Self, String, @moondate.Moment) -&gt; @moondate.Moment</code></pre></div>
+<div class="member" id="moontoml-cursor-get_str_or"><pre class="sig"><code>pub fn Cursor::get_str_or(Self, String, String) -&gt; String</code></pre></div>
+<div class="member" id="moontoml-cursor-get_table_or"><pre class="sig"><code>pub fn Cursor::get_table_or(Self, String, Map[String, Value]) -&gt; Map[String, Value]</code></pre></div>
+<div class="member" id="moontoml-cursor-path_string"><pre class="sig"><code>pub fn Cursor::path_string(Self) -&gt; String</code></pre><p>Return the dotted path accumulated by this cursor.</p></div>
+<div class="member" id="moontoml-cursor-req_arr"><pre class="sig"><code>pub fn Cursor::req_arr(Self, String) -&gt; Array[Value] raise Refused</code></pre></div>
+<div class="member" id="moontoml-cursor-req_bool"><pre class="sig"><code>pub fn Cursor::req_bool(Self, String) -&gt; Bool raise Refused</code></pre></div>
+<div class="member" id="moontoml-cursor-req_float"><pre class="sig"><code>pub fn Cursor::req_float(Self, String) -&gt; Double raise Refused</code></pre></div>
+<div class="member" id="moontoml-cursor-req_int"><pre class="sig"><code>pub fn Cursor::req_int(Self, String) -&gt; Int64 raise Refused</code></pre></div>
+<div class="member" id="moontoml-cursor-req_moment"><pre class="sig"><code>pub fn Cursor::req_moment(Self, String) -&gt; @moondate.Moment raise Refused</code></pre></div>
+<div class="member" id="moontoml-cursor-req_str"><pre class="sig"><code>pub fn Cursor::req_str(Self, String) -&gt; String raise Refused</code></pre></div>
+<div class="member" id="moontoml-cursor-req_table"><pre class="sig"><code>pub fn Cursor::req_table(Self, String) -&gt; Map[String, Value] raise Refused</code></pre></div>
+</article>
+<article id="moontoml-decor"><h3><span class="kind">struct</span> Decor</h3>
+<p>Leading comment/whitespace prefix and trailing inline comment suffix for an item in a <code>Doc</code>.</p>
+<pre class="sig"><code>pub(all) struct Decor {
+  prefix : String
+  suffix : String
+}</code></pre>
+<div class="member" id="moontoml-decor-new"><pre class="sig"><code>pub fn Decor::new(prefix? : String, suffix? : String) -&gt; Self</code></pre><p>Build a <code>Decor</code> with optional prefix and suffix text.</p></div>
+</article>
+<article id="moontoml-diagnostic"><h3><span class="kind">struct</span> Diagnostic</h3>
+<p>A single static-check diagnostic pointing to a source <code>Span</code>.</p>
+<pre class="sig"><code>pub(all) struct Diagnostic {
+  rule : String
+  severity : Severity
+  span : Span
+  message : String
+}</code></pre>
+</article>
 <article id="moontoml-doc"><h3><span class="kind">struct</span> Doc</h3>
-<p>A document that remembers how it was written.</p><p>The other entry points read a TOML document into a tree and forget the page it came from. This one keeps the page: the source text, the items in the order they were read, each with the bytes it occupied, and the tree they denote. Change one value in place and write the result back, and the rest of the document is byte for byte as it was — the comments, the blank lines, the order, and the spelling of every value but the one that moved.</p><p>This is the reading for a file a person edits by hand — <code>moon.mod</code>, a service config, a manifest — where the diff should be the one line that changed.</p>
+<p>A document that remembers how it was written.</p><p>Change one value in place and write the result back, and the rest of the document is byte for byte as it was — comments, blank lines, order, and the spelling of every value except the one that moved.</p>
 <pre class="sig"><code>pub(all) struct Doc {
   mut src : String
   mut items : Array[Item]
   root : Value
 }</code></pre>
-<div class="member" id="moontoml-doc-decode"><pre class="sig"><code>pub fn Doc::decode(StringView, flavor? : Flavor) -&gt; Self raise Refused</code></pre><p>Read a document into a <code>Doc</code>, which keeps it as it was written.</p><p><code>flavor</code> names the edition, the same as the other entry points. A document the edition refuses is refused the same way <code>decode</code> refuses it.</p></div>
-<div class="member" id="moontoml-doc-get"><pre class="sig"><code>pub fn Doc::get(Self, Array[String]) -&gt; Value?</code></pre><p>The value a path names, or nothing when the path does not name a value.</p><p>A path is the segments of a key as a person writes them: <code>[&quot;soil&quot;, &quot;ph&quot;]</code> is the key under the table a <code>[soil]</code> header opens, and <code>[&quot;a&quot;, &quot;b&quot;]</code> is the key written <code>a.b</code>.</p></div>
-<div class="member" id="moontoml-doc-remove"><pre class="sig"><code>pub fn Doc::remove(Self, Array[String]) -&gt; Bool</code></pre><p>Remove an existing key-value line named by <code>path</code> in place while preserving all surrounding comments, blank lines, and key ordering.</p><p>Returns <code>true</code> when the key existed and was deleted, <code>false</code> otherwise.</p></div>
-<div class="member" id="moontoml-doc-render"><pre class="sig"><code>pub fn Doc::render(Self) -&gt; String</code></pre><p>The document as it was read, with its changed values written back.</p><p>Nothing changed and the answer is the source byte for byte. A value that moved is written where it occupied, the way this module writes one; the key, the separator and anything after the value on the line are the original text, and so is everything between the lines — the comments, the blank lines, the order.</p></div>
-<div class="member" id="moontoml-doc-set"><pre class="sig"><code>pub fn Doc::set(Self, Array[String], Value) -&gt; Bool?</code></pre><p>Change the value a path names, in place.</p><p>The path must name a value already in the document; when it names nothing — a missing key, or a table where a value should stand — the answer is nothing and the document is left as it was. Otherwise the value is replaced, the answer is whether it actually moved, and the line that held it is the only one written fresh when the document is written back.</p></div>
-<div class="member" id="moontoml-doc-upsert"><pre class="sig"><code>pub fn Doc::upsert(Self, Array[String], Value) -&gt; Bool</code></pre><p>Update an existing key in place (like <code>set</code>), or insert a new key under an existing table header (or top level when <code>path.length() == 1</code>) while keeping all surrounding comments, blank lines, and key ordering intact.</p><p>Returns <code>true</code> if the document changed, <code>false</code> if the target parent table does not exist or the value was already equal.</p></div>
+<div class="member" id="moontoml-doc-apply_changes"><pre class="sig"><code>pub fn Doc::apply_changes(Self, ArrayView[TomlChange]) -&gt; Int32</code></pre><p>Apply a sequence of <code>TomlChange</code>s to <code>self</code> in place while preserving untouched comments and formatting.</p><p>Returns the number of changes that mutated the document.</p></div>
+<div class="member" id="moontoml-doc-at"><pre class="sig"><code>pub fn Doc::at(Self, Array[String]) -&gt; Value?</code></pre><p>Subscript alias for <code>Doc::get</code>.</p></div>
+<div class="member" id="moontoml-doc-cursor"><pre class="sig"><code>pub fn Doc::cursor(Self) -&gt; Cursor</code></pre><p>Create a <code>Cursor</code> rooted at the document&#x27;s value tree.</p></div>
+<div class="member" id="moontoml-doc-decode"><pre class="sig"><code>pub fn Doc::decode(StringView, flavor? : Flavor) -&gt; Self raise Refused</code></pre><p>Read a document into a <code>Doc</code>, which keeps it as it was written.</p></div>
+<div class="member" id="moontoml-doc-decor"><pre class="sig"><code>pub fn Doc::decor(Self, Array[String]) -&gt; Decor?</code></pre><p>Extract the leading comment/blank-line prefix and trailing inline comment suffix for the item at <code>path</code>.</p></div>
+<div class="member" id="moontoml-doc-ensure_table"><pre class="sig"><code>pub fn Doc::ensure_table(Self, Array[String]) -&gt; Bool</code></pre><p>Ensure a <code>[a.b]</code> table header exists in the document.</p><p>If the table header already exists, returns <code>false</code>. If the path exists in <code>self.root</code> as a non-table value, returns <code>false</code>. Otherwise creates any missing intermediate tables in <code>self.root</code>, appends <code>[a.b]\n</code> to the end of the document, records its <code>Header</code> item, and returns <code>true</code>.</p></div>
+<div class="member" id="moontoml-doc-get"><pre class="sig"><code>pub fn Doc::get(Self, Array[String]) -&gt; Value?</code></pre><p>The value a path names, or nothing when the path does not name a value.</p></div>
+<div class="member" id="moontoml-doc-push_table_array"><pre class="sig"><code>pub fn Doc::push_table_array(Self, Array[String], Map[String, Value]) -&gt; Bool</code></pre><p>Append a <code>[[path]]</code> array-of-tables section containing <code>table</code>&#x27;s entries to the document while preserving all existing text and comments.</p></div>
+<div class="member" id="moontoml-doc-remove"><pre class="sig"><code>pub fn Doc::remove(Self, Array[String]) -&gt; Bool</code></pre><p>Remove an existing key-value line named by <code>path</code> in place using incremental local offset shifting without re-parsing the document.</p></div>
+<div class="member" id="moontoml-doc-remove_inline_key"><pre class="sig"><code>pub fn Doc::remove_inline_key(Self, Array[String], String) -&gt; Bool</code></pre><p>Remove a key from an existing inline table value at <code>table_path</code>.</p></div>
+<div class="member" id="moontoml-doc-render"><pre class="sig"><code>pub fn Doc::render(Self) -&gt; String</code></pre><p>The document as it was read, with its changed values written back.</p></div>
+<div class="member" id="moontoml-doc-set"><pre class="sig"><code>pub fn Doc::set(Self, Array[String], Value) -&gt; Bool?</code></pre><p>Change the value a path names, in place.</p></div>
+<div class="member" id="moontoml-doc-set_decor"><pre class="sig"><code>pub fn Doc::set_decor(Self, Array[String], Decor) -&gt; Bool</code></pre><p>Update the leading prefix and trailing inline suffix of the item at <code>path</code> in place using incremental local offset shifting.</p></div>
+<div class="member" id="moontoml-doc-set_inline_key"><pre class="sig"><code>pub fn Doc::set_inline_key(Self, Array[String], String, Value) -&gt; Bool</code></pre><p>Set or insert a key inside an existing inline table value at <code>table_path</code>.</p><p>Updates the table in place inside <code>self.root</code> and marks the owning pair item changed so only that value slice is re-rendered.</p></div>
+<div class="member" id="moontoml-doc-upsert"><pre class="sig"><code>pub fn Doc::upsert(Self, Array[String], Value) -&gt; Bool</code></pre><p>Update an existing key in place (like <code>set</code>), or insert a new key under an existing table header (or top level when <code>path.length() == 1</code>) using incremental local offset shifting without re-parsing the document.</p></div>
 <div class="member" id="moontoml-doc-value"><pre class="sig"><code>pub fn Doc::value(Self) -&gt; Value</code></pre><p>The tree the document denotes — what <code>decode</code> answers for the same bytes.</p></div>
 </article>
 <article id="moontoml-edition"><h3><span class="kind">enum</span> Edition</h3>
@@ -124,22 +189,39 @@
 }</code></pre>
 </article>
 <article id="moontoml-flavor"><h3><span class="kind">struct</span> Flavor</h3>
-<p>How a document is read.</p><p>The preset is <code>strict</code>: TOML 1.0.0 and a nesting limit of 500. Build another with <code>Flavor::new</code>, or update one in place with <code>{ ..strict, depth: 64 }</code>. The version-specific presets live in the <code>v04</code>, <code>v05</code> and <code>v110</code> packages.</p><p>There is no knob for a repeated key. TOML 1.0.0 §1 makes redefinition an error, not a policy, so making it configurable would be offering to read a document the format says is not one.</p>
+<p>How a document is read.</p><p>The preset is <code>strict</code>: TOML 1.0.0, nesting limit of 500, 16 MiB input cap and 100 000 key cap. Build another with <code>Flavor::new</code>, merge layers with <code>Flavor::resolve</code>, or update one in place with <code>{ ..strict, depth: 64 }</code>.</p><p>There is no knob for a repeated key. TOML 1.0.0 §1 makes redefinition an error, not a policy, so making it configurable would be offering to read a document the format says is not one.</p>
 <pre class="sig"><code>pub(all) struct Flavor {
   depth : Int32
   edition : Edition
+  max_bytes : Int32
+  max_keys : Int32
 }</code></pre>
-<div class="member" id="moontoml-flavor-new"><pre class="sig"><code>pub fn Flavor::new(depth? : Int32, edition? : Edition) -&gt; Self</code></pre><p>A flavor by name, every knob with the preset&#x27;s value.</p></div>
+<div class="member" id="moontoml-flavor-new"><pre class="sig"><code>pub fn Flavor::new(depth? : Int32, edition? : Edition, max_bytes? : Int32, max_keys? : Int32) -&gt; Self</code></pre><p>A flavor by name, every knob with the preset&#x27;s value.</p></div>
+<div class="member" id="moontoml-flavor-resolve"><pre class="sig"><code>pub fn Flavor::resolve(preset? : Self, config? : Self, depth? : Int32, edition? : Edition, max_bytes? : Int32, max_keys? : Int32, loc~ : SourceLoc) -&gt; (Self, @moonknob.Provenance)</code></pre><p>Resolve a <code>Flavor</code> from three layers (<code>Preset &lt; Config &lt; Flat</code>) with full <code>@moonknob</code> provenance tracking.</p></div>
+</article>
+<article id="moontoml-formatstyle"><h3><span class="kind">struct</span> FormatStyle</h3>
+<p>Formatting options for <code>format_doc</code> (<code>taplo</code>-style comment-preserving formatting).</p>
+<pre class="sig"><code>pub(all) struct FormatStyle {
+  align_entries : Bool
+  array_auto_expand : Bool
+  array_expand_limit : Int32
+  trailing_comma : Bool
+  indent_tables : Bool
+  reorder_keys : Bool
+  allowed_blank_lines : Int32
+}</code></pre>
+<div class="member" id="moontoml-formatstyle-new"><pre class="sig"><code>pub fn FormatStyle::new(align_entries? : Bool, array_auto_expand? : Bool, array_expand_limit? : Int32, trailing_comma? : Bool, indent_tables? : Bool, reorder_keys? : Bool, allowed_blank_lines? : Int32) -&gt; Self</code></pre><p>Construct a <code>FormatStyle</code> with default values for omitted fields.</p></div>
+<div class="member" id="moontoml-formatstyle-resolve"><pre class="sig"><code>pub fn FormatStyle::resolve(preset? : Self, config? : Self, align_entries? : Bool, array_auto_expand? : Bool, array_expand_limit? : Int32, trailing_comma? : Bool, indent_tables? : Bool, reorder_keys? : Bool, allowed_blank_lines? : Int32, loc~ : SourceLoc) -&gt; (Self, @moonknob.Provenance)</code></pre><p>Resolve a <code>FormatStyle</code> from three layers (<code>Preset &lt; Config &lt; Flat</code>) with <code>@moonknob</code> provenance tracking.</p></div>
 </article>
 <article id="moontoml-item"><h3><span class="kind">struct</span> Item</h3>
-<p>One thing a document holds, in the order it was read: a table header or a key-value pair.</p><p>The four offsets say where the line and, for a pair, its value sat in the source. The document tiles exactly as the run of its items and the text between them, so writing it back over the source is the original byte for byte unless a pair&#x27;s value has moved, in which case only that value is written fresh and the key, the separator and any trailing comment are kept as they were.</p>
+<p>One thing a document holds, in the order it was read: a table header or a key-value pair.</p>
 <pre class="sig"><code>pub(all) struct Item {
   kind : ItemKind
   path : Array[String]
-  start : Int32
-  vstart : Int32
-  vend : Int32
-  end : Int32
+  mut start : Int32
+  mut vstart : Int32
+  mut vend : Int32
+  mut end : Int32
   mut changed : Bool
 }</code></pre>
 <div class="member" id="moontoml-item-value_of"><pre class="sig"><code>pub fn Item::value_of(Self, Value) -&gt; Value</code></pre><p>The value an item of a document holds, walking the tree to its path.</p></div>
@@ -159,6 +241,49 @@
 }</code></pre>
 <div class="member" id="moontoml-real-new"><pre class="sig"><code>pub fn Real::new(Double) -&gt; Self</code></pre><p>A float from its value alone.</p></div>
 </article>
+<article id="moontoml-severity"><h3><span class="kind">enum</span> Severity</h3>
+<p>Diagnostic severity emitted by a <code>LintRule</code>.</p>
+<pre class="sig"><code>pub(all) enum Severity {
+  Info
+  Warning
+  Error
+}</code></pre>
+</article>
+<article id="moontoml-span"><h3><span class="kind">struct</span> Span</h3>
+<p>A half-open source range <code>[start, end)</code> with 1-based line and column coordinates.</p>
+<pre class="sig"><code>pub(all) struct Span {
+  start : At
+  end : At
+}</code></pre>
+</article>
+<article id="moontoml-spanneddoc"><h3><span class="kind">struct</span> SpannedDoc</h3>
+<p>A parsed TOML document annotated with exact source spans for every item.</p>
+<pre class="sig"><code>pub(all) struct SpannedDoc {
+  src : String
+  root : Value
+  items : Array[SpannedItem]
+}</code></pre>
+<div class="member" id="moontoml-spanneddoc-key_span_of"><pre class="sig"><code>pub fn SpannedDoc::key_span_of(Self, Array[String]) -&gt; Span?</code></pre><p>Look up the key <code>Span</code> for the pair or header at <code>path</code>.</p></div>
+<div class="member" id="moontoml-spanneddoc-span_of"><pre class="sig"><code>pub fn SpannedDoc::span_of(Self, Array[String]) -&gt; Span?</code></pre><p>Look up the value <code>Span</code> for the pair at <code>path</code>.</p></div>
+<div class="member" id="moontoml-spanneddoc-value"><pre class="sig"><code>pub fn SpannedDoc::value(Self) -&gt; Value</code></pre><p>The semantic <code>Value</code> tree of the spanned document.</p></div>
+</article>
+<article id="moontoml-spanneditem"><h3><span class="kind">struct</span> SpannedItem</h3>
+<p>A single recorded header or key-value pair with exact key and value spans.</p>
+<pre class="sig"><code>pub(all) struct SpannedItem {
+  kind : ItemKind
+  path : Array[String]
+  key_span : Span
+  value_span : Span
+}</code></pre>
+</article>
+<article id="moontoml-tomlchange"><h3><span class="kind">enum</span> TomlChange</h3>
+<p>A single structural change between two TOML trees.</p>
+<pre class="sig"><code>pub(all) enum TomlChange {
+  Set(Array[String], Value)
+  Remove(Array[String])
+  EnsureTable(Array[String])
+}</code></pre>
+</article>
 <article id="moontoml-value"><h3><span class="kind">enum</span> Value</h3>
 <p>A TOML value, kind for kind.</p><p>A <code>Json</code> tree has no date-time and only one number, so <code>loads</code> reads a timestamp into text and a 64-bit integer into a double. <code>decode</code> reads the same document and keeps what the format says it is, which is what writing it back without guessing needs.</p>
 <pre class="sig"><code>pub(all) enum Value {
@@ -172,24 +297,41 @@
 }</code></pre>
 <div class="member" id="moontoml-value-array"><pre class="sig"><code>pub fn Value::array(Array[Self]) -&gt; Self</code></pre><p>An array value.</p></div>
 <div class="member" id="moontoml-value-boolean"><pre class="sig"><code>pub fn Value::boolean(Bool) -&gt; Self</code></pre><p>A boolean value.</p></div>
+<div class="member" id="moontoml-value-cursor"><pre class="sig"><code>pub fn Value::cursor(Self) -&gt; Cursor</code></pre><p>Create a <code>Cursor</code> rooted at <code>self</code>.</p></div>
+<div class="member" id="moontoml-value-from_json"><pre class="sig"><code>pub fn Value::from_json(@json.Json, @json.DecodeContext) -&gt; Self raise @json.JsonDecodeError</code></pre></div>
 <div class="member" id="moontoml-value-integer"><pre class="sig"><code>pub fn Value::integer(Int64) -&gt; Self</code></pre><p>An integer value.</p></div>
 <div class="member" id="moontoml-value-string"><pre class="sig"><code>pub fn Value::string(String) -&gt; Self</code></pre><p>A string value.</p></div>
 <div class="member" id="moontoml-value-table"><pre class="sig"><code>pub fn Value::table(Map[String, Self]) -&gt; Self</code></pre><p>A table value, which is what a document is.</p></div>
 <div class="member" id="moontoml-value-to_json"><pre class="sig"><code>pub fn Value::to_json(Self) -&gt; @json.Json</code></pre></div>
 </article>
+<article id="moontoml-lintrule"><h3><span class="kind">trait</span> LintRule</h3>
+<p>Open extension point for custom manifest/configuration lint rules.</p>
+<pre class="sig"><code>pub(open) trait LintRule {
+  fn check_doc(Self, SpannedDoc) -&gt; Array[Diagnostic]
+}</code></pre>
+</article>
 <h3 id="moontoml-functions">Functions</h3>
 <div class="member" id="moontoml-decode"><pre class="sig"><code>pub fn decode(StringView, flavor? : Flavor) -&gt; Value raise Refused</code></pre><p>The document in <code>src</code>, kind for kind.</p><p>TOML defines one document rather than a stream, so there is no plural form of this. This is the reading that keeps every distinction the format makes: a date is a date and not text, and an integer is 64 bits and not a double.</p></div>
-<div class="member" id="moontoml-decode_bytes"><pre class="sig"><code>pub fn decode_bytes(BytesView, flavor? : Flavor, bom? : Bool) -&gt; Value raise Refused</code></pre><p>The document in <code>src</code>, decoded as UTF-8.</p><p>TOML 1.0.0 §1 says a file is UTF-8 and does not allow a byte-order mark; <code>bom</code> skips one anyway, because an editor on Windows writes it and refusing the file helps nobody. Pass <code>bom=false</code> to hold the format to its word.</p></div>
-<div class="member" id="moontoml-decode_doc"><pre class="sig"><code>pub fn decode_doc(StringView, flavor? : Flavor) -&gt; Doc raise Refused</code></pre><p>The document in <code>src</code>, kept as it was written.</p><p>This is the reading for a file a person edits: change a value in place and write the result back, and the rest of the document — the comments, the blank lines, the order, the spelling of every value but the one that moved — is the source byte for byte. See <code>Doc</code>.</p></div>
+<div class="member" id="moontoml-decode_as"><pre class="sig"><code>pub fn[T : @json.FromJson] decode_as(StringView, flavor? : Flavor) -&gt; T raise</code></pre><p>Decode a TOML document directly into any <code>@json.FromJson</code> target type.</p></div>
+<div class="member" id="moontoml-decode_bytes"><pre class="sig"><code>pub fn decode_bytes(BytesView, flavor? : Flavor, bom? : Bool) -&gt; Value raise Refused</code></pre><p>The document in <code>src</code>, decoded as UTF-8.</p></div>
+<div class="member" id="moontoml-decode_doc"><pre class="sig"><code>pub fn decode_doc(StringView, flavor? : Flavor) -&gt; Doc raise Refused</code></pre><p>The document in <code>src</code>, kept as it was written.</p></div>
+<div class="member" id="moontoml-decode_spanned"><pre class="sig"><code>pub fn decode_spanned(StringView, flavor? : Flavor) -&gt; SpannedDoc raise Refused</code></pre><p>Parse <code>src</code> and return a <code>SpannedDoc</code> carrying key and value source spans.</p></div>
+<div class="member" id="moontoml-diff_values"><pre class="sig"><code>pub fn diff_values(Value, Value) -&gt; Array[TomlChange]</code></pre><p>Compute the minimal structural change list transforming <code>old</code> into <code>new</code>.</p></div>
 <div class="member" id="moontoml-dump"><pre class="sig"><code>pub fn dump(@json.Json, sort? : Bool) -&gt; Bytes</code></pre><p>The same, as UTF-8 bytes.</p></div>
 <div class="member" id="moontoml-dumps"><pre class="sig"><code>pub fn dumps(@json.Json, sort? : Bool) -&gt; String</code></pre><p>Write a <code>Json</code> tree as a TOML document.</p><p>Tables go under their own headers and scalars stay at the level they are on, so the output reads like a configuration file someone wrote rather than one a program emitted. An array of tables is written as <code>[[…]]</code> when every one of its elements is a table, and inline otherwise, which is the only honest choice: TOML has no way to spell an array mixing tables with scalars across headers.</p><p><code>sort</code> orders keys by name; off, they keep the order the tree has. A document read by this module and written again carries the same values, but not necessarily the same layout — TOML can spell the same tree several ways.</p><p>A <code>Json</code> tree says &quot;string&quot; for what may have been a date-time, so this leans on the spelling: a string that is a date-time is written as one. <code>encode</code> writes a <code>Value</code> and needs no such guess.</p></div>
 <div class="member" id="moontoml-encode"><pre class="sig"><code>pub fn encode(Value, sort? : Bool) -&gt; String</code></pre><p>Write a tree of <code>Value</code> as a TOML document.</p><p>Each value keeps the kind it has: a <code>String</code> is quoted even when it reads like a date, an <code>Integer</code> is written as the 64 bits it holds, and a <code>Datetime</code> is written bare, because turning it into a quoted string would change what it is.</p></div>
 <div class="member" id="moontoml-encode_bytes"><pre class="sig"><code>pub fn encode_bytes(Value, sort? : Bool) -&gt; Bytes</code></pre><p>The same, as UTF-8 bytes.</p></div>
-<div class="member" id="moontoml-load"><pre class="sig"><code>pub fn load(BytesView, flavor? : Flavor, bom? : Bool) -&gt; @json.Json raise Refused</code></pre><p>The document in <code>src</code>, decoded as UTF-8, as a tree of <code>Json</code>.</p><p>TOML 1.0.0 §1 says a file is UTF-8 and does not allow a byte-order mark; <code>bom</code> skips one anyway, because an editor on Windows writes it and refusing the file helps nobody. Pass <code>bom=false</code> to hold the format to its word.</p></div>
-<div class="member" id="moontoml-loads"><pre class="sig"><code>pub fn loads(StringView, flavor? : Flavor) -&gt; @json.Json raise Refused</code></pre><p>The document in <code>src</code>, as a tree of <code>Json</code>.</p><p>A date-time comes out as its RFC 3339 text and an integer as a <code>Json</code> number, because a <code>Json</code> tree has no place to keep either apart; <code>decode</code> is the reading that keeps them.</p></div>
+<div class="member" id="moontoml-encode_of"><pre class="sig"><code>pub fn[T : @json.ToJson] encode_of(T, sort? : Bool) -&gt; String</code></pre><p>Encode any <code>@json.ToJson</code> value as a TOML document string.</p></div>
+<div class="member" id="moontoml-format_doc"><pre class="sig"><code>pub fn format_doc(StringView, style? : FormatStyle, flavor? : Flavor) -&gt; String raise Refused</code></pre><p>Format a TOML document deterministically while preserving all comments and semantic equivalence (<code>decode(format_doc(s)) == decode(s)</code> and <code>format_doc(format_doc(s)) == format_doc(s)</code>).</p></div>
+<div class="member" id="moontoml-lint"><pre class="sig"><code>pub fn lint(SpannedDoc, ArrayView[&amp;LintRule]) -&gt; Array[Diagnostic]</code></pre><p>Run all supplied <code>LintRule</code>s against <code>doc</code> and collect their diagnostics.</p></div>
+<div class="member" id="moontoml-load"><pre class="sig"><code>pub fn load(BytesView, flavor? : Flavor, bom? : Bool) -&gt; @json.Json raise Refused</code></pre><p>The document in <code>src</code>, decoded as UTF-8, as a tree of <code>Json</code>.</p></div>
+<div class="member" id="moontoml-loads"><pre class="sig"><code>pub fn loads(StringView, flavor? : Flavor) -&gt; @json.Json raise Refused</code></pre><p>The document in <code>src</code>, as a tree of <code>Json</code>.</p></div>
 <h3 id="moontoml-values">Values</h3>
-<div class="member" id="moontoml-depth"><pre class="sig"><code>pub let depth : Int32</code></pre><p>How deep a document may nest.</p><p>500 is the preset: deep enough for real configuration, shallow enough that a hostile document cannot run the stack out.</p></div>
-<div class="member" id="moontoml-strict"><pre class="sig"><code>pub let strict : Flavor</code></pre><p>The preset: TOML 1.0.0 at the preset depth. The <code>v04</code>, <code>v05</code> and <code>v110</code> packages each fix a different edition and expose the same entry points.</p></div>
+<div class="member" id="moontoml-default_style"><pre class="sig"><code>pub let default_style : FormatStyle</code></pre><p>Default formatting style matching standard readable TOML conventions.</p></div>
+<div class="member" id="moontoml-depth"><pre class="sig"><code>pub let depth : Int32</code></pre><p>How deep a document may nest by default.</p></div>
+<div class="member" id="moontoml-max_bytes"><pre class="sig"><code>pub let max_bytes : Int32</code></pre><p>Default maximum input length in code units (16 MiB).</p></div>
+<div class="member" id="moontoml-max_keys"><pre class="sig"><code>pub let max_keys : Int32</code></pre><p>Default maximum number of key-value pairs in a document.</p></div>
+<div class="member" id="moontoml-strict"><pre class="sig"><code>pub let strict : Flavor</code></pre><p>The preset: TOML 1.0.0 at the preset limits. The <code>v04</code>, <code>v05</code> and <code>v110</code> packages each fix a different edition and expose the same entry points.</p></div>
 </section>
 <section id="v04-top"><h2>moonbitstack/moontoml/v04</h2><p>TOML 0.4: the same entry points, pinned to the 0.4 grammar — no dotted keys, no prefixed integers, no <code>inf</code> or <code>nan</code>, and only the offset date-time. <code>Value</code>, <code>Flavor</code>, <code>Edition</code>, <code>At</code>, <code>Real</code>, <code>Refused</code> and <code>Doc</code> are the root types, re-exported here.</p>
 <h3 id="v04-functions">Functions</h3>

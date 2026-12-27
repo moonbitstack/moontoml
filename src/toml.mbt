@@ -43,6 +43,9 @@ pub(all) suberror Refused {
   Trailing(At)
   TooDeep(At)
   BadUtf8(At)
+  Exceeded(At, String)
+  Missing(At, String)
+  TypeError(At, String)
 }
 
 ///|
@@ -60,6 +63,9 @@ pub impl Show for Refused with fn output(self, logger) {
     Trailing(at) => logger.write_string("\{at}: trailing content")
     TooDeep(at) => logger.write_string("\{at}: nested too deep")
     BadUtf8(at) => logger.write_string("\{at}: not UTF-8")
+    Exceeded(at, what) => logger.write_string("\{at}: \{what} limit exceeded")
+    Missing(at, path) => logger.write_string("\{at}: missing key '\{path}'")
+    TypeError(at, msg) => logger.write_string("\{at}: \{msg}")
   }
 }
 
@@ -76,7 +82,7 @@ pub extend Refused with Eq::{not_equal, equal}
 /// Where the refusal happened.
 ///
 /// Every variant carries a position, so a caller reporting a line does not have to
-/// match all ten of them to get at it.
+/// match all of them to get at it.
 pub fn Refused::at(self : Refused) -> At {
   match self {
     Unexpected(at, _)
@@ -88,7 +94,10 @@ pub fn Refused::at(self : Refused) -> At {
     | MixedArray(at)
     | Trailing(at)
     | TooDeep(at)
-    | BadUtf8(at) => at
+    | BadUtf8(at)
+    | Exceeded(at, _)
+    | Missing(at, _)
+    | TypeError(at, _) => at
   }
 }
 
@@ -117,9 +126,9 @@ pub extend Edition with Eq::{not_equal, equal}
 ///|
 /// How a document is read.
 ///
-/// The preset is `strict`: TOML 1.0.0 and a nesting limit of 500. Build another
-/// with `Flavor::new`, or update one in place with `{ ..strict, depth: 64 }`. The
-/// version-specific presets live in the `v04`, `v05` and `v110` packages.
+/// The preset is `strict`: TOML 1.0.0, nesting limit of 500, 16 MiB input cap and
+/// 100 000 key cap. Build another with `Flavor::new`, merge layers with
+/// `Flavor::resolve`, or update one in place with `{ ..strict, depth: 64 }`.
 ///
 /// There is no knob for a repeated key. TOML 1.0.0 §1 makes redefinition an error,
 /// not a policy, so making it configurable would be offering to read a document the
@@ -128,6 +137,8 @@ pub extend Edition with Eq::{not_equal, equal}
 pub(all) struct Flavor {
   depth : Int32
   edition : Edition
+  max_bytes : Int32
+  max_keys : Int32
 }
 
 ///|
@@ -137,21 +148,132 @@ pub extend Flavor with Debug::{to_repr}
 pub extend Flavor with Eq::{not_equal, equal}
 
 ///|
-/// How deep a document may nest.
-///
-/// 500 is the preset: deep enough for real configuration, shallow enough that a
-/// hostile document cannot run the stack out.
+/// How deep a document may nest by default.
 pub let depth : Int32 = 500
 
 ///|
-/// The preset: TOML 1.0.0 at the preset depth. The `v04`, `v05` and `v110`
+/// Default maximum input length in code units (16 MiB).
+pub let max_bytes : Int32 = 16777216
+
+///|
+/// Default maximum number of key-value pairs in a document.
+pub let max_keys : Int32 = 100000
+
+///|
+/// The preset: TOML 1.0.0 at the preset limits. The `v04`, `v05` and `v110`
 /// packages each fix a different edition and expose the same entry points.
-pub let strict : Flavor = { depth, edition: V100, }
+pub let strict : Flavor = { depth, edition: V100, max_bytes, max_keys, }
 
 ///|
 /// A flavor by name, every knob with the preset's value.
-pub fn Flavor::new(depth~ : Int32 = depth, edition~ : Edition = V100) -> Flavor {
-  { depth, edition, }
+pub fn Flavor::new(
+  depth~ : Int32 = depth,
+  edition~ : Edition = V100,
+  max_bytes~ : Int32 = max_bytes,
+  max_keys~ : Int32 = max_keys,
+) -> Flavor {
+  { depth, edition, max_bytes, max_keys, }
+}
+
+///|
+/// Resolve a `Flavor` from three layers (`Preset < Config < Flat`) with full
+/// `@moonknob` provenance tracking.
+#callsite(autofill(loc))
+pub fn Flavor::resolve(
+  preset? : Flavor,
+  config? : Flavor,
+  depth? : Int32,
+  edition? : Edition,
+  max_bytes? : Int32,
+  max_keys? : Int32,
+  loc~ : SourceLoc,
+) -> (Flavor, @moonknob.Provenance) {
+  let base = preset.unwrap_or(strict)
+  let mut chain = @moonknob.Chain::of(base, origin=@moonknob.Origin::Preset)
+  match config {
+    Some(cfg) =>
+      chain = chain.layer(@moonknob.Origin::Record("config"), fn(
+        cur,
+        merge,
+        prov,
+      ) {
+        let d = merge.pick_traced(
+          prov,
+          "depth",
+          cur.depth,
+          Preset,
+          Some(cfg.depth),
+          Record("config"),
+        )
+        let e = merge.pick_traced(
+          prov,
+          "edition",
+          cur.edition,
+          Preset,
+          Some(cfg.edition),
+          Record("config"),
+        )
+        let b = merge.pick_traced(
+          prov,
+          "max_bytes",
+          cur.max_bytes,
+          Preset,
+          Some(cfg.max_bytes),
+          Record("config"),
+        )
+        let k = merge.pick_traced(
+          prov,
+          "max_keys",
+          cur.max_keys,
+          Preset,
+          Some(cfg.max_keys),
+          Record("config"),
+        )
+        { depth: d, edition: e, max_bytes: b, max_keys: k, }
+      })
+    None => ()
+  }
+  let flat_origin = @moonknob.Origin::here_flat("flavor", loc~)
+  chain = chain.layer(flat_origin, fn(cur, merge, prov) {
+    let base_origin = match config {
+      Some(_) => @moonknob.Origin::Record("config")
+      None => @moonknob.Origin::Preset
+    }
+    let d = merge.pick_traced(
+      prov,
+      "depth",
+      cur.depth,
+      base_origin,
+      depth,
+      flat_origin,
+    )
+    let e = merge.pick_traced(
+      prov,
+      "edition",
+      cur.edition,
+      base_origin,
+      edition,
+      flat_origin,
+    )
+    let b = merge.pick_traced(
+      prov,
+      "max_bytes",
+      cur.max_bytes,
+      base_origin,
+      max_bytes,
+      flat_origin,
+    )
+    let k = merge.pick_traced(
+      prov,
+      "max_keys",
+      cur.max_keys,
+      base_origin,
+      max_keys,
+      flat_origin,
+    )
+    { depth: d, edition: e, max_bytes: b, max_keys: k, }
+  })
+  chain.settle(loc~)
 }
 
 ///|
@@ -164,17 +286,12 @@ pub fn decode(
   src : StringView,
   flavor~ : Flavor = strict,
 ) -> Value raise Refused {
-  check_text(src)
+  check_text(src, flavor)
   Reader::new(src, flavor).document()
 }
 
 ///|
 /// The document in `src`, kept as it was written.
-///
-/// This is the reading for a file a person edits: change a value in place and write
-/// the result back, and the rest of the document — the comments, the blank lines,
-/// the order, the spelling of every value but the one that moved — is the source
-/// byte for byte. See `Doc`.
 pub fn decode_doc(
   src : StringView,
   flavor~ : Flavor = strict,
@@ -184,15 +301,14 @@ pub fn decode_doc(
 
 ///|
 /// The document in `src`, decoded as UTF-8.
-///
-/// TOML 1.0.0 §1 says a file is UTF-8 and does not allow a byte-order mark; `bom`
-/// skips one anyway, because an editor on Windows writes it and refusing the file
-/// helps nobody. Pass `bom=false` to hold the format to its word.
 pub fn decode_bytes(
   src : BytesView,
   flavor~ : Flavor = strict,
   bom~ : Bool = true,
 ) -> Value raise Refused {
+  if src.length() > flavor.max_bytes {
+    raise Exceeded({ at: 0, line: 1, column: 1, }, "bytes")
+  }
   let text = @utf8.decode(src, ignore_bom=bom) catch {
     _ => raise BadUtf8({ at: 0, line: 1, column: 1, })
   }
@@ -201,20 +317,12 @@ pub fn decode_bytes(
 
 ///|
 /// The document in `src`, as a tree of `Json`.
-///
-/// A date-time comes out as its RFC 3339 text and an integer as a `Json` number,
-/// because a `Json` tree has no place to keep either apart; `decode` is the reading
-/// that keeps them.
 pub fn loads(src : StringView, flavor~ : Flavor = strict) -> Json raise Refused {
   decode(src, flavor~).to_json()
 }
 
 ///|
 /// The document in `src`, decoded as UTF-8, as a tree of `Json`.
-///
-/// TOML 1.0.0 §1 says a file is UTF-8 and does not allow a byte-order mark; `bom`
-/// skips one anyway, because an editor on Windows writes it and refusing the file
-/// helps nobody. Pass `bom=false` to hold the format to its word.
 pub fn load(
   src : BytesView,
   flavor~ : Flavor = strict,

@@ -73,5 +73,8 @@ fn kind_of(fault : @moontoml.Refused) -> String {
     Trailing(_) => "Trailing"
     TooDeep(_) => "TooDeep"
     BadUtf8(_) => "BadUtf8"
+    Exceeded(_, _) => "Exceeded"
+    Missing(_, _) => "Missing"
+    TypeError(_, _) => "TypeError"
   }
 }

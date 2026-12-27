@@ -76,7 +76,7 @@ fn line_at(src : String, offset : Int32) -> Int32 {
 /// A path handed in as JSON, which is the form that keeps a key with a dot in it
 /// a single segment. Anything that is not an array of strings names nothing.
 fn segments_of(text : String) -> Array[String] {
-  let parsed = @moonjson.loads(text[:], @moonjson.strict) catch {
+  let parsed = @moonjson.loads(text[:], flavor=@moonjson.strict) catch {
     _ => return []
   }
   match parsed {

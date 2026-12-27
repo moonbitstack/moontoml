@@ -4,22 +4,13 @@
 ///|
 /// A document that remembers how it was written.
 ///
-/// The other entry points read a TOML document into a tree and forget the page it
-/// came from. This one keeps the page: the source text, the items in the order
-/// they were read, each with the bytes it occupied, and the tree they denote.
 /// Change one value in place and write the result back, and the rest of the
-/// document is byte for byte as it was — the comments, the blank lines, the order,
-/// and the spelling of every value but the one that moved.
-///
-/// This is the reading for a file a person edits by hand — `moon.mod`, a service
-/// config, a manifest — where the diff should be the one line that changed.
+/// document is byte for byte as it was — comments, blank lines, order, and the
+/// spelling of every value except the one that moved.
 #derive(Debug)
 pub(all) struct Doc {
-  // The document as its bytes were read (updated when `upsert`/`remove` edits lines).
   mut src : String
-  // The items, in the order the document holds them.
   mut items : Array[Item]
-  // The tree the items point into.
   root : Value
 }
 
@@ -28,14 +19,11 @@ pub extend Doc with Debug::{to_repr}
 
 ///|
 /// Read a document into a `Doc`, which keeps it as it was written.
-///
-/// `flavor` names the edition, the same as the other entry points. A document the
-/// edition refuses is refused the same way `decode` refuses it.
 pub fn Doc::decode(
   src : StringView,
   flavor~ : Flavor = strict,
 ) -> Doc raise Refused {
-  check_text(src)
+  check_text(src, flavor)
   let reader = Reader::new(src, flavor)
   reader.recording = true
   let root = reader.document()
@@ -51,10 +39,6 @@ pub fn Doc::value(self : Doc) -> Value {
 
 ///|
 /// The value a path names, or nothing when the path does not name a value.
-///
-/// A path is the segments of a key as a person writes them: `["soil", "ph"]` is
-/// the key under the table a `[soil]` header opens, and `["a", "b"]` is the key
-/// written `a.b`.
 pub fn Doc::get(self : Doc, path : Array[String]) -> Value? {
   let mut here = self.root
   for i = 0; i < path.length(); i = i + 1 {
@@ -71,29 +55,97 @@ pub fn Doc::get(self : Doc, path : Array[String]) -> Value? {
 }
 
 ///|
-/// Change the value a path names, in place.
-///
-/// The path must name a value already in the document; when it names nothing — a
-/// missing key, or a table where a value should stand — the answer is nothing and
-/// the document is left as it was. Otherwise the value is replaced, the answer is
-/// whether it actually moved, and the line that held it is the only one written
-/// fresh when the document is written back.
-pub fn Doc::set(self : Doc, path : Array[String], value : Value) -> Bool? {
-  let key = path_key(path)
-  // The item whose key is the path.
-  let mut index = -1
-  for i = 0; i < self.items.length(); i = i + 1 {
-    let item = self.items[i]
-    guard item.kind is Pair else { continue }
-    if path_key(item.path) == key {
-      index = i
-      break
+/// Subscript alias for `Doc::get`.
+#alias("_[_]")
+pub fn Doc::at(self : Doc, path : Array[String]) -> Value? {
+  self.get(path)
+}
+
+///|
+/// Shift offsets of all items at or after `from_idx` by `delta`.
+fn shift_items(items : Array[Item], from_idx : Int32, delta : Int32) -> Unit {
+  if delta == 0 {
+    return
+  }
+  for i = from_idx; i < items.length(); i = i + 1 {
+    let it = items[i]
+    it.start = it.start + delta
+    it.end = it.end + delta
+    if it.kind is Pair {
+      it.vstart = it.vstart + delta
+      it.vend = it.vend + delta
     }
   }
-  if index < 0 {
-    return None
+}
+
+///|
+/// Splice `replacement` over `[start, end)` in `self.src` and shift offsets of
+/// items starting at `shift_from` by `replacement.length() - (end - start)`.
+fn Doc::splice(
+  self : Doc,
+  start : Int32,
+  end : Int32,
+  replacement : String,
+  shift_from : Int32,
+) -> Unit {
+  let delta = replacement.length() - (end - start)
+  self.src = self.src[0:start].to_owned() +
+    replacement +
+    self.src[end:].to_owned()
+  shift_items(self.items, shift_from, delta)
+}
+
+///|
+/// Materialize any pending `changed` pair values into `self.src` with local
+/// incremental offset shifting (no re-parse).
+fn Doc::flatten(self : Doc) -> Unit {
+  for i = 0; i < self.items.length(); i = i + 1 {
+    let it = self.items[i]
+    if it.kind is Pair && it.changed {
+      let sb = StringBuilder()
+      write_value(sb, it.value_of(self.root))
+      let rendered = sb.to_string()
+      let delta = rendered.length() - (it.vend - it.vstart)
+      self.src = self.src[0:it.vstart].to_owned() +
+        rendered +
+        self.src[it.vend:].to_owned()
+      it.vend = it.vend + delta
+      it.end = it.end + delta
+      it.changed = false
+      shift_items(self.items, i + 1, delta)
+    }
   }
-  // The table that holds the key, in the tree the items point into.
+}
+
+///|
+/// Find the item index for a `Pair` matching `path`, or `-1`.
+fn Doc::find_pair(self : Doc, path : Array[String]) -> Int32 {
+  let key = path_key(path)
+  for i = 0; i < self.items.length(); i = i + 1 {
+    let item = self.items[i]
+    if item.kind is Pair && path_key(item.path) == key {
+      return i
+    }
+  }
+  -1
+}
+
+///|
+/// Find the item index for a `Header` matching `path`, or `-1`.
+fn Doc::find_header(self : Doc, path : Array[String]) -> Int32 {
+  let key = path_key(path)
+  for i = 0; i < self.items.length(); i = i + 1 {
+    let item = self.items[i]
+    if item.kind is Header && path_key(item.path) == key {
+      return i
+    }
+  }
+  -1
+}
+
+///|
+/// Locate the parent `Table` map for `path` (all segments except the last).
+fn Doc::parent_table(self : Doc, path : Array[String]) -> Map[String, Value]? {
   let mut here = self.root
   for i = 0; i < path.length() - 1; i = i + 1 {
     match here {
@@ -105,41 +157,63 @@ pub fn Doc::set(self : Doc, path : Array[String], value : Value) -> Bool? {
       _ => return None
     }
   }
-  guard here is Table(fields) else { return None }
+  match here {
+    Table(fields) => Some(fields)
+    _ => None
+  }
+}
+
+///|
+/// Change the value a path names, in place.
+pub fn Doc::set(self : Doc, path : Array[String], value : Value) -> Bool? {
+  let index = self.find_pair(path)
+  if index < 0 {
+    return None
+  }
+  guard self.parent_table(path) is Some(fields) else { return None }
   let name = path[path.length() - 1]
   guard fields.get(name) is Some(held) else { return None }
   let moved = held != value
   fields[name] = value
-  let item = self.items[index]
-  self.items[index] = { ..item, changed: true, }
+  self.items[index].changed = true
   Some(moved)
 }
 
 ///|
-/// Format a single `key = value` line using the module's canonical serializer.
-fn format_pair_line(name : String, value : Value) -> String {
-  let sb = StringBuilder()
-  write_key(sb, name)
-  sb.write_string(" = ")
-  write_value(sb, value)
-  sb.write_char('\n')
-  sb.to_string()
+/// Format a single `key = value` pair and return `(line, vstart_rel, vend_rel, end_rel)`.
+fn format_pair_parts(
+  name : String,
+  value : Value,
+) -> (String, Int32, Int32, Int32) {
+  let kb = StringBuilder()
+  write_key(kb, name)
+  kb.write_string(" = ")
+  let head = kb.to_string()
+  let vb = StringBuilder()
+  write_value(vb, value)
+  let val = vb.to_string()
+  let line = head + val + "\n"
+  (
+    line,
+    head.length(),
+    head.length() + val.length(),
+    head.length() + val.length(),
+  )
 }
 
 ///|
-/// Compute the inclusive line span `[line_start, line_end)` around `[start, end)`
-/// so deleting a pair removes its entire line cleanly.
+/// Compute the line span `[line_start, line_end)` around `[start, end)`.
 fn line_span(src : String, start : Int32, end : Int32) -> (Int32, Int32) {
   let n = src.length()
   let mut ls = start
-  while ls > 0 && src[ls - 1].to_int() != 0x0A {
+  while ls > 0 && src[ls - 1].to_int() != 0x0a {
     ls = ls - 1
   }
   let mut le = end
-  while le < n && src[le].to_int() != 0x0A {
+  while le < n && src[le].to_int() != 0x0a {
     le = le + 1
   }
-  if le < n && src[le].to_int() == 0x0A {
+  if le < n && src[le].to_int() == 0x0a {
     le = le + 1
   }
   (ls, le)
@@ -147,11 +221,8 @@ fn line_span(src : String, start : Int32, end : Int32) -> (Int32, Int32) {
 
 ///|
 /// Update an existing key in place (like `set`), or insert a new key under an
-/// existing table header (or top level when `path.length() == 1`) while keeping
-/// all surrounding comments, blank lines, and key ordering intact.
-///
-/// Returns `true` if the document changed, `false` if the target parent table
-/// does not exist or the value was already equal.
+/// existing table header (or top level when `path.length() == 1`) using
+/// incremental local offset shifting without re-parsing the document.
 pub fn Doc::upsert(self : Doc, path : Array[String], value : Value) -> Bool {
   if path.is_empty() {
     return false
@@ -160,138 +231,100 @@ pub fn Doc::upsert(self : Doc, path : Array[String], value : Value) -> Bool {
     Some(moved) => return moved
     None => ()
   }
-  // Locate the parent table in `self.root`
+  guard self.parent_table(path) is Some(fields) else { return false }
+  let leaf = path[path.length() - 1]
+  self.flatten()
   let parent_path : Array[String] = []
   for i = 0; i < path.length() - 1; i = i + 1 {
     parent_path.push(path[i])
   }
-  let mut here = self.root
-  for seg in parent_path {
-    match here {
-      Table(fields) =>
-        match fields.get(seg) {
-          Some(next) => here = next
-          None => return false
-        }
-      _ => return false
-    }
-  }
-  guard here is Table(fields) else { return false }
-  let leaf = path[path.length() - 1]
-  // Find insertion offset in rendered text: after the last item belonging to
-  // `parent_path` (or before the first `[table]` header for root keys).
-  let current_text = self.render()
-  let mut insert_at = current_text.length()
+  let mut insert_at = self.src.length()
+  let mut insert_idx = self.items.length()
   if parent_path.is_empty() {
-    // Insert right after the last top-level pair, or before the first header
-    let mut found_root_end = -1
-    for item in self.items {
+    let mut found_root = false
+    for i = 0; i < self.items.length(); i = i + 1 {
+      let item = self.items[i]
       if item.kind is Pair && item.path.length() == 1 {
-        let (_, le) = line_span(current_text, item.start, item.end)
-        found_root_end = le
-      } else if item.kind is Header && found_root_end < 0 {
-        let (ls, _) = line_span(current_text, item.start, item.end)
-        found_root_end = ls
+        let (_, le) = line_span(self.src, item.start, item.end)
+        insert_at = le
+        insert_idx = i + 1
+        found_root = true
+      } else if item.kind is Header && !found_root {
+        let (ls, _) = line_span(self.src, item.start, item.end)
+        insert_at = ls
+        insert_idx = i
+        found_root = true
         break
       }
-    }
-    if found_root_end >= 0 {
-      insert_at = found_root_end
     }
   } else {
     let pkey = path_key(parent_path)
     let mut in_section = false
-    let mut section_end = -1
-    for item in self.items {
+    let mut found = false
+    for i = 0; i < self.items.length(); i = i + 1 {
+      let item = self.items[i]
       if item.kind is Header {
         if path_key(item.path) == pkey {
           in_section = true
-          let (_, le) = line_span(current_text, item.start, item.end)
-          section_end = le
+          found = true
+          let (_, le) = line_span(self.src, item.start, item.end)
+          insert_at = le
+          insert_idx = i + 1
         } else if in_section {
           break
         }
       } else if in_section {
-        let (_, le) = line_span(current_text, item.start, item.end)
-        section_end = le
+        let (_, le) = line_span(self.src, item.start, item.end)
+        insert_at = le
+        insert_idx = i + 1
       }
     }
-    if section_end < 0 {
+    if !found {
       return false
     }
-    insert_at = section_end
   }
-  let prefix = current_text[0:insert_at].to_owned()
-  let suffix = current_text[insert_at:].to_owned()
-  let needs_nl = prefix.length() > 0 &&
-    prefix[prefix.length() - 1].to_int() != 0x0A
-  let line = format_pair_line(leaf, value)
-  let next_src = if needs_nl {
-    prefix + "\n" + line + suffix
-  } else {
-    prefix + line + suffix
-  }
-  let reparsed = Doc::decode(next_src[:]) catch { _ => return false }
+  let needs_nl = insert_at > 0 && self.src[insert_at - 1].to_int() != 0x0a
+  let (raw_line, vs_rel, ve_rel, end_rel) = format_pair_parts(leaf, value)
+  let inserted = if needs_nl { "\n" + raw_line } else { raw_line }
+  let pad = if needs_nl { 1 } else { 0 }
+  let pair_item = Item::pair(
+    path.copy(),
+    insert_at + pad,
+    insert_at + pad + vs_rel,
+    insert_at + pad + ve_rel,
+    insert_at + pad + end_rel,
+  )
+  self.splice(insert_at, insert_at, inserted, insert_idx)
+  self.items.insert(insert_idx, pair_item)
   fields[leaf] = value
-  self.src = next_src
-  self.items = reparsed.items
   true
 }
 
 ///|
-/// Remove an existing key-value line named by `path` in place while preserving
-/// all surrounding comments, blank lines, and key ordering.
-///
-/// Returns `true` when the key existed and was deleted, `false` otherwise.
+/// Remove an existing key-value line named by `path` in place using incremental
+/// local offset shifting without re-parsing the document.
 pub fn Doc::remove(self : Doc, path : Array[String]) -> Bool {
   if path.is_empty() {
     return false
   }
-  let current_text = self.render()
-  let current = Doc::decode(current_text[:]) catch { _ => return false }
-  let key = path_key(path)
-  let mut idx = -1
-  for i = 0; i < current.items.length(); i = i + 1 {
-    let item = current.items[i]
-    if item.kind is Pair && path_key(item.path) == key {
-      idx = i
-      break
-    }
-  }
+  let idx = self.find_pair(path)
   if idx < 0 {
     return false
   }
-  let mut here = self.root
-  for i = 0; i < path.length() - 1; i = i + 1 {
-    match here {
-      Table(fields) =>
-        match fields.get(path[i]) {
-          Some(next) => here = next
-          None => return false
-        }
-      _ => return false
-    }
-  }
-  guard here is Table(fields) else { return false }
+  guard self.parent_table(path) is Some(fields) else { return false }
   let leaf = path[path.length() - 1]
   guard fields.contains(leaf) else { return false }
-  let item = current.items[idx]
-  let (ls, le) = line_span(current_text, item.start, item.end)
-  let next_src = current_text[0:ls].to_owned() + current_text[le:].to_owned()
-  let reparsed = Doc::decode(next_src[:]) catch { _ => return false }
+  self.flatten()
+  let item = self.items[idx]
+  let (ls, le) = line_span(self.src, item.start, item.end)
+  self.splice(ls, le, "", idx + 1)
+  ignore(self.items.remove(idx))
   fields.remove(leaf)
-  self.src = next_src
-  self.items = reparsed.items
   true
 }
 
 ///|
 /// The document as it was read, with its changed values written back.
-///
-/// Nothing changed and the answer is the source byte for byte. A value that moved
-/// is written where it occupied, the way this module writes one; the key, the
-/// separator and anything after the value on the line are the original text, and
-/// so is everything between the lines — the comments, the blank lines, the order.
 pub fn Doc::render(self : Doc) -> String {
   let out = StringBuilder()
   let mut prev = 0
@@ -301,8 +334,7 @@ pub fn Doc::render(self : Doc) -> String {
     if item.kind is Pair && item.changed {
       out.write_string(self.src[item.start:item.vstart].to_owned())
       let value = StringBuilder()
-      let held = item.value_of(self.root)
-      write_value(value, held)
+      write_value(value, item.value_of(self.root))
       out.write_string(value.to_string())
       out.write_string(self.src[item.vend:item.end].to_owned())
     } else {

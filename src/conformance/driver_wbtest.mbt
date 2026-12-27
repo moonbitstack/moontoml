@@ -5,7 +5,7 @@
 /// The envelope as the tool reads it: strict JSON, one member for whether the
 /// document was read and one for the tree or the message.
 fn answered(text : String) -> Map[String, Json] raise {
-  match @moonjson.loads(text[:], @moonjson.strict) {
+  match @moonjson.loads(text[:], flavor=@moonjson.strict) {
     Object(fields) => fields
     _ => fail("the answer is an object")
   }

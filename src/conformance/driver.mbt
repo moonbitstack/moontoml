@@ -43,7 +43,7 @@ pub fn encode_document(src : Bytes) -> String {
   let text = @utf8.decode(src, ignore_bom=false) catch {
     _ => return envelope(false, "the input is not UTF-8")
   }
-  let tree = Ok(of_typed(@moonjson.loads(text[:], @moonjson.strict))) catch {
+  let tree = Ok(of_typed(@moonjson.loads(text[:], flavor=@moonjson.strict))) catch {
     _ => Err(())
   }
   match tree {
