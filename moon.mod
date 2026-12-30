@@ -1,6 +1,6 @@
 name = "moonbitstack/moontoml"
 
-version = "0.5.0"
+version = "0.5.1"
 
 readme = "README.md"
 
@@ -53,9 +53,9 @@ keywords = [
 description = "TOML for MoonBit, at the edition the file was written in, with a reading that keeps the document as it was."
 
 import {
-  "moonbitstack/moondate@0.5.0",
-  "moonbitstack/moonjson@0.8.0",
-  "moonbitstack/moonknob@0.5.0",
+  "moonbitstack/moondate@0.6.1",
+  "moonbitstack/moonjson@0.8.1",
+  "moonbitstack/moonknob@0.5.1",
 }
 
 source = "src"
